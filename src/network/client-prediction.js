@@ -34,10 +34,27 @@ export class ClientPrediction {
     if (Number.isFinite(snapshot.serverTick) && snapshot.serverTick <= this.lastServerTick) return false;
     if (Number.isFinite(snapshot.serverTick)) this.lastServerTick = snapshot.serverTick;
     const before = this.getState();
+    const ageMs = Number.isFinite(snapshot.receivedAt)
+      ? Math.min(150, Math.max(0, this.now() - snapshot.receivedAt))
+      : 0;
+    const ageSeconds = ageMs / 1000;
+    const linearVelocity = snapshot.linearVelocity ?? { x: 0, y: 0, z: 0 };
+    const currentServerState = {
+      ...snapshot,
+      position: {
+        x: snapshot.position.x + (linearVelocity.x ?? 0) * ageSeconds,
+        y: snapshot.position.y + (linearVelocity.y ?? 0) * ageSeconds,
+        z: snapshot.position.z + (linearVelocity.z ?? 0) * ageSeconds,
+      },
+    };
     this.inputBuffer.acknowledge(snapshot.lastProcessedInput);
-    const error = Math.hypot(before.position.x - snapshot.position.x, before.position.y - snapshot.position.y, before.position.z - snapshot.position.z);
+    const error = Math.hypot(
+      before.position.x - currentServerState.position.x,
+      before.position.y - currentServerState.position.y,
+      before.position.z - currentServerState.position.z,
+    );
     if (error > this.correctionThreshold && this.now() - this.lastCorrectionAt >= 250) {
-      this.setState(snapshot, { smooth: true, duration: this.correctionDuration });
+      this.setState(currentServerState, { smooth: true, duration: this.correctionDuration });
       this.lastCorrectionAt = this.now();
       for (const input of this.inputBuffer.values()) this.simulate(input, FIXED_DT);
     }

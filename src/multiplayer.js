@@ -86,6 +86,7 @@ export class MultiplayerSystem {
     this.pendingState = null;
     this.welcomeReceived = false;
     this.pendingServerTick = null;
+    this.pendingSnapshotReceivedAt = null;
     this.localStateRestored = false;
     this.localPlayerDead = false;
     this.deathScreenShown = false;
@@ -97,6 +98,7 @@ export class MultiplayerSystem {
     this.localVerticalVelocity = 0;
     this.localCorrection = null;
     this.prediction = new ClientPrediction({
+      now: () => performance.now(),
       simulate: (input) => {
         const angle = Math.atan2(input.moveX, input.moveZ);
         const magnitude = Math.min(1, Math.hypot(input.moveX, input.moveZ));
@@ -160,13 +162,24 @@ export class MultiplayerSystem {
     if (!transform || !snapshot?.position) return;
     const position = [snapshot.position.x, snapshot.position.y, snapshot.position.z];
     if (smooth) {
+      const body = this.world.getComponent(this.localEntity, Rigidbody);
+      if (body) {
+        this.physicsSystem?.syncPlayerState(
+          this.localEntity,
+          transform.position,
+          snapshot.linearVelocity,
+          snapshot.grounded,
+        );
+      }
       this.localCorrection = {
-        targetPosition: position,
+        positionOffset: position.map((value, index) => value - transform.position[index]),
         targetRotation: snapshot.rotation ? [0, snapshot.rotation.y ?? 0, 0] : null,
-        linearVelocity: snapshot.linearVelocity ?? null,
-        grounded: snapshot.grounded,
+        rotationOffset: snapshot.rotation
+          ? Math.atan2(Math.sin(snapshot.rotation.y - transform.rotation[1]), Math.cos(snapshot.rotation.y - transform.rotation[1]))
+          : 0,
         startedAt: performance.now(),
         duration: Math.max(1, Number(duration) || 120),
+        appliedBlend: 0,
       };
       return;
     }
@@ -191,24 +204,18 @@ export class MultiplayerSystem {
     if (!transform) return;
     const progress = Math.min(1, Math.max(0, (time - correction.startedAt) / correction.duration));
     const blend = progress * progress * (3 - 2 * progress);
+    const blendDelta = blend - correction.appliedBlend;
+    correction.appliedBlend = blend;
     transform.position = transform.position.map((value, index) => (
-      value + (correction.targetPosition[index] - value) * blend
+      value + correction.positionOffset[index] * blendDelta
     ));
     const body = this.world.getComponent(this.localEntity, Rigidbody);
     if (body) this.physicsSystem?.syncPlayerState(this.localEntity, transform.position);
     if (correction.targetRotation) {
-      transform.rotation = transform.rotation.map((value, index) => (
-        value + (correction.targetRotation[index] - value) * blend
-      ));
+      transform.rotation[1] += correction.rotationOffset * blendDelta;
     }
     if (progress >= 1) {
       this.localCorrection = null;
-      if (body) this.physicsSystem?.syncPlayerState(
-        this.localEntity,
-        transform.position,
-        correction.linearVelocity,
-        correction.grounded,
-      );
     }
   }
 
@@ -428,6 +435,7 @@ export class MultiplayerSystem {
       // O snapshot apenas agenda dados; a criacao/remoção ECS ocorre em update().
       this.pendingState = message.players.slice(0, MESSAGE_LIMIT);
       this.pendingServerTick = Number.isFinite(message.serverTick) ? message.serverTick : null;
+      this.pendingSnapshotReceivedAt = performance.now();
       this.onOnlinePlayers(this.pendingState);
       this.pendingEnemies = Array.isArray(message.enemies) ? message.enemies : [];
       return;
@@ -636,7 +644,7 @@ export class MultiplayerSystem {
 
     for (const player of this.pendingState) {
       if (player.peerId === this.localPeerId) {
-        this.prediction.reconcile(player);
+        this.prediction.reconcile({ ...player, receivedAt: this.pendingSnapshotReceivedAt });
         this.localPlayerDead = Boolean(player.dead);
         this.combatMode = player.combatMode ?? 'melee';
         const localNameTag = world.getComponent(this.localEntity, NameTag);
@@ -729,6 +737,7 @@ export class MultiplayerSystem {
       }
     }
     this.pendingServerTick = null;
+    this.pendingSnapshotReceivedAt = null;
     this.pendingState = null;
   }
 
