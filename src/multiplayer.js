@@ -553,6 +553,7 @@ export class MultiplayerSystem {
     const deltaSeconds = this.lastFrameTime === null ? 1 / 60 : Math.min((time - this.lastFrameTime) * 0.001, 0.1);
     this.lastFrameTime = time;
     this.applySnapshot(world);
+    this.updateInterpolatedTargets(performance.now());
     this.applyLocalCorrection(time);
     this.updateAttackTarget(world, time, deltaSeconds);
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN || !this.localEntity) return;
@@ -560,7 +561,7 @@ export class MultiplayerSystem {
     if (this.input?.consumePressed('f')) {
       this.sendAttack();
     }
-    if (time - this.lastSentAt < 50) return;
+    if (time - this.lastSentAt < 33) return;
 
     const keyboardMovement = this.input?.getMovementCommand?.() ?? { angle: 0, magnitude: 0 };
     let movement = keyboardMovement;
@@ -664,12 +665,6 @@ export class MultiplayerSystem {
         this.remoteInterpolation.set(player.peerId, interpolation);
       }
       interpolation.add({ ...player, receivedAt: performance.now() });
-      const sampled = interpolation.sampleAt(performance.now());
-      const networkTransform = world.getComponent(entity, NetworkTransform);
-      if (networkTransform && sampled) {
-        networkTransform.targetPosition = [sampled.position.x, sampled.position.y, sampled.position.z];
-        networkTransform.targetRotation = [0, sampled.rotation?.y ?? 0, 0];
-      }
     }
 
     const activeEnemies = new Set();
@@ -705,11 +700,6 @@ export class MultiplayerSystem {
             z: enemy.position[2],
           },
         });
-        const sampled = interpolation.sampleAt(performance.now());
-        if (sampled) {
-          networkTransform.targetPosition = [sampled.position.x, sampled.position.y, sampled.position.z];
-          networkTransform.targetRotation = [0, sampled.rotationY ?? 0, 0];
-        }
       } else if (transform) {
         transform.position = [...enemy.position];
         transform.rotation[1] = enemy.rotationY ?? 0;
@@ -740,5 +730,26 @@ export class MultiplayerSystem {
     }
     this.pendingServerTick = null;
     this.pendingState = null;
+  }
+
+  updateInterpolatedTargets(now) {
+    for (const [peerId, interpolation] of this.remoteInterpolation) {
+      const entity = this.remoteEntities.get(peerId);
+      const networkTransform = entity ? this.world.getComponent(entity, NetworkTransform) : null;
+      const sampled = interpolation.sampleAt(now);
+      if (networkTransform && sampled) {
+        networkTransform.targetPosition = [sampled.position.x, sampled.position.y, sampled.position.z];
+        networkTransform.targetRotation = [0, sampled.rotation?.y ?? 0, 0];
+      }
+    }
+    for (const [enemyId, interpolation] of this.enemyInterpolation) {
+      const entity = this.enemyEntities.get(enemyId);
+      const networkTransform = entity ? this.world.getComponent(entity, NetworkTransform) : null;
+      const sampled = interpolation.sampleAt(now);
+      if (networkTransform && sampled) {
+        networkTransform.targetPosition = [sampled.position.x, sampled.position.y, sampled.position.z];
+        networkTransform.targetRotation = [0, sampled.rotationY ?? 0, 0];
+      }
+    }
   }
 }

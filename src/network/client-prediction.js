@@ -36,7 +36,7 @@ export class ClientPrediction {
     const before = this.getState();
     this.inputBuffer.acknowledge(snapshot.lastProcessedInput);
     const error = Math.hypot(before.position.x - snapshot.position.x, before.position.y - snapshot.position.y, before.position.z - snapshot.position.z);
-    if (error > this.correctionThreshold && this.now() - this.lastCorrectionAt >= 10_000) {
+    if (error > this.correctionThreshold && this.now() - this.lastCorrectionAt >= 250) {
       this.setState(snapshot, { smooth: true, duration: this.correctionDuration });
       this.lastCorrectionAt = this.now();
       for (const input of this.inputBuffer.values()) this.simulate(input, FIXED_DT);

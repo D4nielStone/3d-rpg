@@ -52,7 +52,7 @@ test('prediction confirma pequenas diferenças sem reposicionar o jogador', () =
   assert.equal(stateUpdates, 0);
 });
 
-test('prediction limita correcoes de posicao do servidor a cada dez segundos', () => {
+test('prediction permite novas correcoes depois de um curto intervalo', () => {
   const state = { position: { x: 1, y: 0, z: 0 } };
   let currentTime = 0;
   let stateUpdates = 0;
@@ -71,7 +71,7 @@ test('prediction limita correcoes de posicao do servidor a cada dez segundos', (
     lastProcessedInput: -1,
     position: { x: 0, y: 0, z: 0 },
   });
-  currentTime = 9_999;
+  currentTime = 249;
   prediction.reconcile({
     serverTick: 2,
     lastProcessedInput: -1,
@@ -79,7 +79,7 @@ test('prediction limita correcoes de posicao do servidor a cada dez segundos', (
   });
   assert.equal(stateUpdates, 1);
 
-  currentTime = 10_000;
+  currentTime = 250;
   prediction.reconcile({
     serverTick: 3,
     lastProcessedInput: -1,

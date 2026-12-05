@@ -131,7 +131,8 @@ export class ThreeRenderSystem {
   resize() {
     const width = Math.max(1, this.canvas.clientWidth);
     const height = Math.max(1, this.canvas.clientHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // Cap fill-rate on free-tier/mobile devices while preserving crisp UI and motion.
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(width, height, false);
     const pixelRatio = this.renderer.getPixelRatio();
     this.waterDepthTarget.setSize(Math.max(1, Math.floor(width * pixelRatio)), Math.max(1, Math.floor(height * pixelRatio)));
@@ -461,7 +462,7 @@ export class ThreeRenderSystem {
       if (!light) {
         light = new THREE.DirectionalLight(colorFrom(lightComponent.color, [1, 0.95, 0.85]), Number(lightComponent.intensity ?? 0.8));
         light.castShadow = lightComponent.castShadow !== false;
-        light.shadow.mapSize.set(2024, 2024);
+        light.shadow.mapSize.set(1024, 1024);
         light.shadow.camera.left = -80;
         light.shadow.camera.right = 80;
         light.shadow.camera.top = 80;
